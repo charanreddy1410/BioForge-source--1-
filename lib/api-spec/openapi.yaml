@@ -1,0 +1,785 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Health & Fitness App API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: auth
+    description: Authentication
+  - name: health
+    description: Health operations
+  - name: profile
+    description: User profile management
+  - name: food
+    description: Food scanning and logging
+  - name: exercises
+    description: Exercise library
+  - name: workouts
+    description: Workout tracking
+  - name: dashboard
+    description: Dashboard stats
+  - name: plan
+    description: Personalized plan generation
+paths:
+  /auth/user:
+    get:
+      operationId: getCurrentAuthUser
+      tags: [auth]
+      summary: Get current authenticated user
+      responses:
+        '200':
+          description: Auth user info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetCurrentAuthUserResponse'
+
+  /login:
+    get:
+      operationId: login
+      tags: [auth]
+      summary: Initiate login
+      parameters:
+        - name: returnTo
+          in: query
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to OIDC provider
+
+  /logout:
+    get:
+      operationId: logout
+      tags: [auth]
+      summary: Log out
+      responses:
+        '302':
+          description: Redirect to OIDC end-session
+
+  /mobile-auth/token-exchange:
+    post:
+      operationId: exchangeMobileAuthorizationCode
+      tags: [auth]
+      summary: Mobile OIDC token exchange
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExchangeMobileAuthorizationCodeBody'
+      responses:
+        '200':
+          description: Session token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExchangeMobileAuthorizationCodeResponse'
+
+  /mobile-auth/logout:
+    post:
+      operationId: logoutMobileSession
+      tags: [auth]
+      summary: Mobile logout
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutMobileSessionResponse'
+
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [profile]
+      summary: Get user profile
+      responses:
+        "200":
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "404":
+          description: Profile not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: upsertProfile
+      tags: [profile]
+      summary: Create or update user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertProfileBody"
+      responses:
+        "200":
+          description: Profile saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+
+  /food/analyze:
+    post:
+      operationId: analyzeFood
+      tags: [food]
+      summary: Analyze food with Gemini AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeFoodBody"
+      responses:
+        "200":
+          description: Nutritional analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodAnalysis"
+
+  /food/logs:
+    get:
+      operationId: getFoodLogs
+      tags: [food]
+      summary: Get food logs
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            description: Date filter (YYYY-MM-DD), defaults to today
+      responses:
+        "200":
+          description: Food logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodLog"
+    post:
+      operationId: addFoodLog
+      tags: [food]
+      summary: Add a food log entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddFoodLogBody"
+      responses:
+        "201":
+          description: Food log created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FoodLog"
+
+  /food/logs/{id}:
+    delete:
+      operationId: deleteFoodLog
+      tags: [food]
+      summary: Delete a food log entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /exercises:
+    get:
+      operationId: getExercises
+      tags: [exercises]
+      summary: Get exercise library
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: difficulty
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of exercises
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Exercise"
+
+  /exercises/categories:
+    get:
+      operationId: getExerciseCategories
+      tags: [exercises]
+      summary: Get distinct exercise categories
+      responses:
+        "200":
+          description: List of category names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /workouts/logs:
+    get:
+      operationId: getWorkoutLogs
+      tags: [workouts]
+      summary: Get workout logs
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Workout logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkoutLog"
+    post:
+      operationId: logWorkout
+      tags: [workouts]
+      summary: Log a workout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogWorkoutBody"
+      responses:
+        "201":
+          description: Workout logged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkoutLog"
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get dashboard stats
+      responses:
+        "200":
+          description: Dashboard statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
+  /plan/generate:
+    post:
+      operationId: generatePlan
+      tags: [plan]
+      summary: Generate personalized fitness plan with AI
+      responses:
+        "200":
+          description: Generated plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FitnessPlan"
+
+components:
+  schemas:
+    AuthUser:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        profileImageUrl:
+          type: string
+      required: [id]
+
+    GetCurrentAuthUserResponse:
+      type: object
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: 'null'
+      required: [user]
+
+    ExchangeMobileAuthorizationCodeBody:
+      type: object
+      properties:
+        code:
+          type: string
+        code_verifier:
+          type: string
+        redirect_uri:
+          type: string
+        state:
+          type: string
+        nonce:
+          type: string
+      required: [code, code_verifier, redirect_uri, state]
+
+    ExchangeMobileAuthorizationCodeResponse:
+      type: object
+      properties:
+        token:
+          type: string
+      required: [token]
+
+    LogoutMobileSessionResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required: [status]
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required: [success]
+
+    UserProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        age:
+          type: integer
+        weight:
+          type: number
+        height:
+          type: number
+        activityLevel:
+          type: string
+          enum: [sedentary, lightly_active, moderately_active, very_active, extremely_active]
+        fitnessGoal:
+          type: string
+          enum: [lose_weight, maintain_weight, build_muscle, improve_endurance, general_fitness]
+        gender:
+          type: string
+          enum: [male, female, other]
+        dailyCalorieTarget:
+          type: integer
+        preExistingConditions:
+          type: string
+          description: Comma-separated list of pre-existing health conditions
+        allergies:
+          type: string
+          description: Comma-separated food allergies
+        dietaryRestrictions:
+          type: string
+          description: Dietary restrictions (e.g. vegetarian, vegan, gluten-free)
+        medications:
+          type: string
+          description: Current medications
+        sleepHoursPerNight:
+          type: number
+          description: Average sleep hours per night
+        stressLevel:
+          type: string
+          enum: [low, moderate, high, very_high]
+        smokingStatus:
+          type: string
+          enum: [never, former, current]
+        waterIntakeLiters:
+          type: number
+          description: Daily water intake in liters
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, age, weight, height, activityLevel, fitnessGoal]
+
+    UpsertProfileBody:
+      type: object
+      properties:
+        age:
+          type: integer
+        weight:
+          type: number
+        height:
+          type: number
+        activityLevel:
+          type: string
+          enum: [sedentary, lightly_active, moderately_active, very_active, extremely_active]
+        fitnessGoal:
+          type: string
+          enum: [lose_weight, maintain_weight, build_muscle, improve_endurance, general_fitness]
+        name:
+          type: string
+        gender:
+          type: string
+          enum: [male, female, other]
+        preExistingConditions:
+          type: string
+        allergies:
+          type: string
+        dietaryRestrictions:
+          type: string
+        medications:
+          type: string
+        sleepHoursPerNight:
+          type: number
+        stressLevel:
+          type: string
+          enum: [low, moderate, high, very_high]
+        smokingStatus:
+          type: string
+          enum: [never, former, current]
+        waterIntakeLiters:
+          type: number
+      required: [age, weight, height, activityLevel, fitnessGoal]
+
+    AnalyzeFoodBody:
+      type: object
+      properties:
+        description:
+          type: string
+          description: Text description of the food
+        imageBase64:
+          type: string
+          description: Base64-encoded image of the food (optional)
+      required: [description]
+
+    FoodAnalysis:
+      type: object
+      properties:
+        foodName:
+          type: string
+        calories:
+          type: number
+        protein:
+          type: number
+          description: Protein in grams
+        carbs:
+          type: number
+          description: Carbohydrates in grams
+        fats:
+          type: number
+          description: Fats in grams
+        fiber:
+          type: number
+          description: Fiber in grams
+        servingSize:
+          type: string
+        confidence:
+          type: string
+          enum: [high, medium, low]
+        notes:
+          type: string
+      required: [foodName, calories, protein, carbs, fats]
+
+    FoodLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        foodName:
+          type: string
+        calories:
+          type: number
+        protein:
+          type: number
+        carbs:
+          type: number
+        fats:
+          type: number
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snack]
+        loggedAt:
+          type: string
+          format: date-time
+        servingSize:
+          type: string
+      required: [id, foodName, calories, protein, carbs, fats, mealType, loggedAt]
+
+    AddFoodLogBody:
+      type: object
+      properties:
+        foodName:
+          type: string
+        calories:
+          type: number
+        protein:
+          type: number
+        carbs:
+          type: number
+        fats:
+          type: number
+        mealType:
+          type: string
+          enum: [breakfast, lunch, dinner, snack]
+        servingSize:
+          type: string
+      required: [foodName, calories, protein, carbs, fats, mealType]
+
+    Exercise:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        category:
+          type: string
+          description: Muscle group (e.g. Chest, Back, Legs)
+        difficulty:
+          type: string
+          enum: [beginner, intermediate, advanced]
+        equipment:
+          type: string
+        description:
+          type: string
+        videoUrl:
+          type: string
+        thumbnailUrl:
+          type: string
+        duration:
+          type: integer
+          description: Duration in minutes
+        sets:
+          type: integer
+        reps:
+          type: string
+          description: Rep range (e.g. "8-12")
+        musclesWorked:
+          type: array
+          items:
+            type: string
+      required: [id, name, category, difficulty]
+
+    WorkoutLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        exerciseName:
+          type: string
+        category:
+          type: string
+        durationMinutes:
+          type: integer
+        caloriesBurned:
+          type: integer
+        notes:
+          type: string
+        loggedAt:
+          type: string
+          format: date-time
+      required: [id, exerciseName, category, durationMinutes, loggedAt]
+
+    LogWorkoutBody:
+      type: object
+      properties:
+        exerciseName:
+          type: string
+        category:
+          type: string
+        durationMinutes:
+          type: integer
+        caloriesBurned:
+          type: integer
+        notes:
+          type: string
+      required: [exerciseName, category, durationMinutes]
+
+    DashboardStats:
+      type: object
+      properties:
+        today:
+          type: object
+          properties:
+            caloriesConsumed:
+              type: number
+            calorieTarget:
+              type: integer
+            caloriesRemaining:
+              type: number
+            protein:
+              type: number
+            carbs:
+              type: number
+            fats:
+              type: number
+            workoutsLogged:
+              type: integer
+          required: [caloriesConsumed, calorieTarget, caloriesRemaining, protein, carbs, fats, workoutsLogged]
+        streak:
+          type: object
+          properties:
+            current:
+              type: integer
+              description: Current workout streak in days
+            longest:
+              type: integer
+              description: Longest workout streak in days
+          required: [current, longest]
+        weeklyActivity:
+          type: array
+          description: Last 7 days of calorie and workout data
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              calories:
+                type: number
+              workouts:
+                type: integer
+            required: [date, calories, workouts]
+        recentFoodLogs:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodLog"
+        recentWorkouts:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkoutLog"
+      required: [today, streak, weeklyActivity]
+
+    FitnessPlan:
+      type: object
+      properties:
+        profile:
+          $ref: "#/components/schemas/UserProfile"
+        dietPlan:
+          type: object
+          properties:
+            dailyCalories:
+              type: integer
+            macros:
+              type: object
+              properties:
+                protein:
+                  type: integer
+                carbs:
+                  type: integer
+                fats:
+                  type: integer
+              required: [protein, carbs, fats]
+            meals:
+              type: array
+              items:
+                type: object
+                properties:
+                  mealType:
+                    type: string
+                  suggestions:
+                    type: array
+                    items:
+                      type: string
+                  calories:
+                    type: integer
+                required: [mealType, suggestions, calories]
+            guidelines:
+              type: array
+              items:
+                type: string
+          required: [dailyCalories, macros, meals, guidelines]
+        workoutPlan:
+          type: object
+          properties:
+            weeklySchedule:
+              type: array
+              items:
+                type: object
+                properties:
+                  day:
+                    type: string
+                  focus:
+                    type: string
+                  exercises:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        sets:
+                          type: integer
+                        reps:
+                          type: string
+                        rest:
+                          type: string
+                      required: [name, sets, reps]
+                required: [day, focus, exercises]
+            tips:
+              type: array
+              items:
+                type: string
+          required: [weeklySchedule, tips]
+        generatedAt:
+          type: string
+          format: date-time
+      required: [dietPlan, workoutPlan, generatedAt]
