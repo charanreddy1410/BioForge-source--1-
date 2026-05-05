@@ -5,13 +5,17 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useGetProfile } from "@workspace/api-client-react";
 import { useAuth } from "@workspace/replit-auth-web";
 import Layout from "@/components/Layout";
+import OTPLogin from "@/components/OTPLogin";
 import Dashboard from "@/pages/Dashboard";
 import FoodScanner from "@/pages/FoodScanner";
 import Exercises from "@/pages/Exercises";
 import Plan from "@/pages/Plan";
 import Onboarding from "@/pages/Onboarding";
+import HealthInsights from "@/pages/HealthInsights";
+import HealthNews from "@/pages/HealthNews";
 import NotFound from "@/pages/not-found";
 import { Zap } from "lucide-react";
+import { useState, useEffect } from "react";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,67 +27,28 @@ const queryClient = new QueryClient({
 });
 
 function LoginPage() {
-  const { login, isLoading } = useAuth();
+  const handleOTPLogin = (token: string) => {
+    localStorage.setItem("authToken", token);
+    window.location.href = "/";
+  };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted-foreground text-sm font-mono">INITIALIZING BIOFORGE...</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-6">
-      <div className="max-w-sm w-full text-center space-y-8">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center shadow-[0_0_30px_rgba(57,255,20,0.4)]">
-            <Zap size={32} className="text-primary-foreground" fill="currentColor" />
-          </div>
-          <div>
-            <h1 className="text-4xl font-black tracking-tighter text-foreground">BioForge</h1>
-            <p className="text-muted-foreground text-sm mt-1 font-mono tracking-widest">OPTIMIZE YOUR BIOLOGY</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-2">
-          {["AI Food Scanner", "Smart Workouts", "Health Protocols", "PDF Plans"].map((f) => (
-            <span key={f} className="px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 border border-primary/20 text-primary">
-              {f}
-            </span>
-          ))}
-        </div>
-
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          Your AI-powered health and fitness companion. Track nutrition, plan workouts, and get a personalized protocol built for your biology.
-        </p>
-
-        <div className="space-y-3">
-          <button
-            onClick={login}
-            className="w-full py-3.5 px-6 rounded-xl text-base font-bold bg-primary text-primary-foreground hover:opacity-90 transition shadow-[0_0_20px_rgba(57,255,20,0.3)] neon-glow"
-          >
-            Log in / Sign up
-          </button>
-          <p className="text-xs text-muted-foreground">Free to use. Your data stays private.</p>
-        </div>
-      </div>
-    </div>
-  );
+  return <OTPLogin onLoginSuccess={handleOTPLogin} />;
 }
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
 
-  if (isLoading) {
+  useEffect(() => {
+    const token = localStorage.getItem("authToken");
+    setIsAuthenticated(!!token);
+  }, []);
+
+  if (isAuthenticated === null) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted-foreground text-sm font-mono">INITIALIZING BIOFORGE...</p>
+          <p className="text-muted-foreground text-sm font-mono">INITIALIZING FORM&FUEL...</p>
         </div>
       </div>
     );
@@ -131,6 +96,16 @@ function Router() {
         <Route path="/plan">
           <ProtectedRoute>
             <Layout><Plan /></Layout>
+          </ProtectedRoute>
+        </Route>
+        <Route path="/health-insights">
+          <ProtectedRoute>
+            <Layout><HealthInsights /></Layout>
+          </ProtectedRoute>
+        </Route>
+        <Route path="/health-news">
+          <ProtectedRoute>
+            <Layout><HealthNews /></Layout>
           </ProtectedRoute>
         </Route>
         <Route path="/">

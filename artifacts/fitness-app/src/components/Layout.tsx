@@ -1,21 +1,27 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useGetProfile } from "@workspace/api-client-react";
-import { useAuth } from "@workspace/replit-auth-web";
-import { LayoutDashboard, Scan, Dumbbell, FileText, Menu, X, Zap, LogOut } from "lucide-react";
+import { LayoutDashboard, Scan, Dumbbell, FileText, Menu, X, Zap, LogOut, Lightbulb, Newspaper } from "lucide-react";
+import Footer from "./Footer";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/food-scanner", label: "Food Scanner", icon: Scan },
   { href: "/exercises", label: "Exercises", icon: Dumbbell },
   { href: "/plan", label: "My Plan", icon: FileText },
+  { href: "/health-insights", label: "Health Insights", icon: Lightbulb },
+  { href: "/health-news", label: "Health News", icon: Newspaper },
 ];
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { data: profile } = useGetProfile();
-  const { user, logout } = useAuth();
+
+  const handleLogout = () => {
+    localStorage.removeItem("authToken");
+    window.location.href = "/";
+  };
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -25,7 +31,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div className="w-7 h-7 rounded bg-primary flex items-center justify-center">
             <Zap size={14} className="text-primary-foreground" fill="currentColor" />
           </div>
-          <span className="font-black text-lg tracking-tight text-foreground">BioForge</span>
+          <span className="font-black text-lg tracking-tight text-foreground">Form&Fuel</span>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1">
           {navItems.map(({ href, label, icon: Icon }) => {
@@ -49,26 +55,30 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="px-4 py-4 border-t border-sidebar-border space-y-3">
           <div className="flex items-center gap-3">
-            {user?.profileImageUrl ? (
-              <img src={user.profileImageUrl} alt="avatar" className="w-8 h-8 rounded-full object-cover border border-primary/30" />
+            {profile?.name || profile?.dailyCalorieTarget ? (
+              <>
+                <div className="w-8 h-8 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center">
+                  <span className="text-primary text-xs font-bold">
+                    {(profile?.name ?? "A")[0].toUpperCase()}
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">
+                    {profile?.name ?? "Athlete"}
+                  </p>
+                  <p className="text-xs text-muted-foreground font-mono">
+                    {profile?.dailyCalorieTarget ?? 0} kcal / day
+                  </p>
+                </div>
+              </>
             ) : (
               <div className="w-8 h-8 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center">
-                <span className="text-primary text-xs font-bold">
-                  {(profile?.name ?? user?.firstName ?? "U")[0].toUpperCase()}
-                </span>
+                <span className="text-primary text-xs font-bold">A</span>
               </div>
             )}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-foreground truncate">
-                {profile?.name ?? user?.firstName ?? "Athlete"}
-              </p>
-              <p className="text-xs text-muted-foreground font-mono">
-                {profile?.dailyCalorieTarget ?? 0} kcal / day
-              </p>
-            </div>
           </div>
           <button
-            onClick={logout}
+            onClick={handleLogout}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition"
           >
             <LogOut size={13} />
@@ -90,7 +100,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <div className="w-5 h-5 rounded bg-primary flex items-center justify-center">
             <Zap size={10} className="text-primary-foreground" fill="currentColor" />
           </div>
-          <span className="font-black text-base tracking-tight">BioForge</span>
+          <span className="font-black text-base tracking-tight">Form&Fuel</span>
         </div>
       </div>
 
@@ -99,7 +109,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <div className="md:hidden fixed inset-0 z-20 bg-black/80" onClick={() => setMobileOpen(false)}>
           <div className="w-60 bg-sidebar h-full flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 px-5 py-5 border-b border-sidebar-border mt-14">
-              <span className="font-black text-lg tracking-tight">BioForge</span>
+              <span className="font-black text-lg tracking-tight">Form&Fuel</span>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1">
               {navItems.map(({ href, label, icon: Icon }) => {
@@ -126,8 +136,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 md:ml-60 pt-14 md:pt-0 min-h-screen">
-        {children}
+      <main className="flex-1 md:ml-60 pt-14 md:pt-0 min-h-screen flex flex-col">
+        <div className="flex-1">
+          {children}
+        </div>
+        <Footer />
       </main>
     </div>
   );

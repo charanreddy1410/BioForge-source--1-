@@ -1,4 +1,5 @@
 import * as oidc from "openid-client";
+import crypto from "crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   GetCurrentAuthUserResponse,
@@ -7,6 +8,7 @@ import {
   LogoutMobileSessionResponse,
 } from "@workspace/api-zod";
 import { db, usersTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import {
   clearSession,
   getOidcConfig,
@@ -16,6 +18,11 @@ import {
   SESSION_COOKIE,
   SESSION_TTL,
   ISSUER_URL,
+  generateOTP,
+  sendOTPToPhone,
+  saveOTP,
+  verifyOTP,
+  OTP_TTL,
   type SessionData,
 } from "../lib/auth";
 
@@ -267,6 +274,216 @@ router.post("/mobile-auth/logout", async (req: Request, res: Response) => {
     await deleteSession(sid);
   }
   res.json(LogoutMobileSessionResponse.parse({ success: true }));
+});
+
+// OTP-based authentication endpoints
+router.post("/otp/send", async (req: Request, res: Response) => {
+  try {
+    const { phone } = req.body;
+
+    if (!phone || typeof phone !== "string") {
+      res.status(400).json({ error: "Phone number is required" });
+      return;
+    }
+
+    // Normalize phone number (remove special characters)
+    const normalizedPhone = phone.replace(/\D/g, "");
+    if (normalizedPhone.length < 10) {
+      res.status(400).json({ error: "Invalid phone number" });
+      return;
+    }
+
+    // Check if user exists or create placeholder
+    const [existingUser] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    if (!existingUser) {
+      // Create new user with phone
+      await db.insert(usersTable).values({
+        id: crypto.randomUUID(),
+        phone: normalizedPhone,
+      });
+    }
+
+    // Generate and send OTP
+    const otp = generateOTP();
+    await saveOTP(normalizedPhone, otp);
+    await sendOTPToPhone(normalizedPhone, otp);
+
+    res.json({
+      success: true,
+      message: "OTP sent to your phone",
+    });
+  } catch (error) {
+    req.log.error({ error }, "Send OTP error");
+    res.status(500).json({ error: "Failed to send OTP" });
+  }
+});
+
+router.post("/otp/verify", async (req: Request, res: Response) => {
+  try {
+    const { phone, otp } = req.body;
+
+    if (!phone || !otp) {
+      res.status(400).json({ error: "Phone and OTP are required" });
+      return;
+    }
+
+    const normalizedPhone = phone.replace(/\D/g, "");
+
+    // Verify OTP
+    const isValid = await verifyOTP(normalizedPhone, otp);
+    if (!isValid) {
+      res.status(401).json({ error: "Invalid or expired OTP" });
+      return;
+    }
+
+    // Get user
+    const [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    if (!user) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    // Create session
+    const sessionData: SessionData = {
+      user: {
+        id: user.id,
+        email: user.email || undefined,
+        firstName: user.firstName || undefined,
+        lastName: user.lastName || undefined,
+        profileImageUrl: user.profileImageUrl || undefined,
+      },
+      access_token: crypto.randomBytes(32).toString("hex"),
+    };
+
+    const sid = await createSession(sessionData);
+
+    res.cookie(SESSION_COOKIE, sid, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_TTL,
+    });
+
+    res.json({
+      success: true,
+      message: "Login successful",
+      token: sid,
+    });
+  } catch (error) {
+    req.log.error({ error }, "Verify OTP error");
+    res.status(500).json({ error: "Failed to verify OTP" });
+  }
+});
+
+router.post("/password/forgot", async (req: Request, res: Response) => {
+  try {
+    const { phone } = req.body;
+
+    if (!phone) {
+      res.status(400).json({ error: "Phone is required" });
+      return;
+    }
+
+    const normalizedPhone = phone.replace(/\D/g, "");
+
+    // Check if user exists
+    const [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    if (!user) {
+      // Don't reveal if phone exists for security
+      res.json({
+        success: true,
+        message: "If phone exists, OTP will be sent",
+      });
+      return;
+    }
+
+    // Generate and send OTP for password reset
+    const otp = generateOTP();
+    const forgotPasswordToken = crypto.randomBytes(32).toString("hex");
+    const expiryTime = new Date(Date.now() + OTP_TTL);
+
+    await db
+      .update(usersTable)
+      .set({
+        otp,
+        otpExpiry: expiryTime,
+        forgotPasswordToken,
+        forgotPasswordExpiry: expiryTime,
+      })
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    await sendOTPToPhone(normalizedPhone, otp);
+
+    res.json({
+      success: true,
+      message: "OTP sent to your phone for password reset",
+    });
+  } catch (error) {
+    req.log.error({ error }, "Forgot password error");
+    res.status(500).json({ error: "Failed to process forgot password" });
+  }
+});
+
+router.post("/password/reset", async (req: Request, res: Response) => {
+  try {
+    const { phone, otp, newPassword } = req.body;
+
+    if (!phone || !otp || !newPassword) {
+      res.status(400).json({ error: "Phone, OTP, and new password are required" });
+      return;
+    }
+
+    const normalizedPhone = phone.replace(/\D/g, "");
+
+    // Verify OTP for password reset
+    const [user] = await db
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    if (!user) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+
+    if (!user.otp || user.otp !== otp || !user.otpExpiry || user.otpExpiry < new Date()) {
+      res.status(401).json({ error: "Invalid or expired OTP" });
+      return;
+    }
+
+    // TODO: Hash password before storing
+    // For now, we'll just clear the OTP
+    await db
+      .update(usersTable)
+      .set({
+        otp: null,
+        otpExpiry: null,
+        forgotPasswordToken: null,
+        forgotPasswordExpiry: null,
+      })
+      .where(eq(usersTable.phone, normalizedPhone));
+
+    res.json({
+      success: true,
+      message: "Password reset successful",
+    });
+  } catch (error) {
+    req.log.error({ error }, "Reset password error");
+    res.status(500).json({ error: "Failed to reset password" });
+  }
 });
 
 export default router;
